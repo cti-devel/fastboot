@@ -1,0 +1,34 @@
+fastboot.c:
+
++    /* Get name of boot entry */
++    if(*s == '[' && (t=strchr(s, ']'))) {
++      if(entry_name) {
++        fprintf(stderr, "%s: Error on line %d: "
++                "This version of fastboot only supports one boot entry\n", config_file, line);
++        return 1;
++      }
++      *t='\0';
++      if(!s[1]) {
++        fprintf(stderr, "%s: Missing entry name on line %d\n", config_file, line);
++        return 1;
++      }
++      entry_name=strdup(s+1);
++      continue;
++    }
++
++    /* Specify a hardcoded name for this boot entry if one was not provided */
++    if(!entry_name)
++      entry_name="linux";
++
+     /* Get Option=Value or Option="Value" */
+     t=strchrnul(s, '=');
+     if(*t)
+@@ -275,7 +318,7 @@
+   fclose(f);
+
+   /* Make sure kernel filename exists */
+-  if(!kernel.name) {
++  if(!kernel.name || !entry_name) {
+     fprintf(stderr, "%s: No boot= option specified\n", config_file);
+     return 1;
+   }

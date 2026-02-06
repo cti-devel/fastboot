@@ -1,0 +1,132 @@
+Index: loader.S
+===================================================================
+--- loader.S	(revision 9)
++++ loader.S	(working copy)
+@@ -127,7 +127,7 @@
+ 1:	mov	lba_ptr, %si	# Grab number of sectors from LBA address
+ 	mov	4(%si), %bx
+ 	cmp	$0, %bx
+-	je	6f		# If #sectors is 0, then loading is finished
++	je	8f		# If #sectors is 0, then loading is finished
+ 	cmp	$127, %bx
+ 	jbe	2f		# If %bx <= 127, jump
+ 	mov	$127, %bx	# Use the lower of sectors load vs. available
+@@ -136,20 +136,23 @@
+ 	# Do the load
+ 	mov	(%si), %eax
+ 	mov	%eax, dap_lba
+-	mov	$dap, %si	# Pointer to Disk Address Packet
++3:	mov	$dap, %si	# Pointer to Disk Address Packet
+ 	mov	boot_index, %dl
+ 	mov	$0x42, %ah	# Extended Read Sectors
+ 	int	$0x13
+-	jc	disk_read_error
++	jnc	4f		# Jump if successful
++	incb	failures
++	js	disk_read_error
++	jmp	3b		# Try again (up to 128 times)
+ 
+ 	# Copy loaded data to upper memory
+-	call	unreal_mode	# Enter Unreal Mode
++4:	call	unreal_mode	# Enter Unreal Mode
+ 	movzwl	load_addr, %esi	# Start of Source
+ 	mov	dest, %edi	# Start of Destination
+ 	movzwl	%bx, %ecx
+ 	shl	$9, %ecx
+ 	add	%esi, %ecx	# End of Source
+-3:	mov	(%esi), %eax	# Copy bytes
++5:	mov	(%esi), %eax	# Copy bytes
+ 	mov	%eax, (%edi)
+ 	mov	4(%esi), %eax
+ 	mov	%eax, 4(%edi)
+@@ -160,13 +163,13 @@
+ 	add	$16, %esi
+ 	add	$16, %edi
+ 	cmp	%ecx, %esi
+-	jb	3b
++	jb	5b
+ 
+ 	# Print one dot for every 1MB loaded
+ 	mov	dest, %eax
+ 	xor	%edi, %eax
+ 	test	$0x100000, %eax
+-	jz	4f
++	jz	6f
+ 	push	%bx
+ 	mov	$0x7, %bx	# Color: Normal
+ 	mov	$0xe2e, %ax	# Print dot
+@@ -174,15 +177,15 @@
+ 	pop	%bx
+ 
+ 	# Update LBA pointer
+-4:	mov	%edi, dest	# Update destination pointer
++6:	mov	%edi, dest	# Update destination pointer
+ 	mov	lba_ptr, %si	# Grab number of sectors from LBA address
+ 	mov	4(%si), %ax
+ 	sub	%bx, %ax	# Check if we loaded all sectors for this entry
+-	jnz	5f
++	jnz	7f
+ 	add	$6, %si		# We did; advance LBA pointer to next entry
+ 	mov	%si, lba_ptr
+ 	jmp	1b		# Load more data
+-5:	mov	%ax, 4(%si)	# We didn't; update remaining sectors in LBA
++7:	mov	%ax, 4(%si)	# We didn't; update remaining sectors in LBA
+ 	mov	(%si), %eax	# Increase LBA entry value
+ 	movzwl	%bx, %ebx
+ 	add	%ebx, %eax
+@@ -189,7 +192,7 @@
+ 	mov	%eax, (%si)
+ 	jmp	1b		# Load more data
+ 
+-6:	mov	lba_ptr, %bx	# Update %bx with last entry to LBA
++8:	mov	lba_ptr, %bx	# Update %bx with last entry to LBA
+ 	ret
+ 
+ # Load kernel setup code from file given an LBA sector list.
+@@ -210,20 +213,23 @@
+ 1:	mov	lba_ptr, %si	# Grab number of sectors from LBA address
+ 	mov	4(%si), %bx
+ 	cmp	$0, %bx
+-	je	2f		# If #sectors is 0, then loading is finished
++	je	4f		# If #sectors is 0, then loading is finished
+ 	mov	%bx, dap_sec	# Store number of sectors to load in DAP
+ 
+ 	# Do the load
+ 	mov	(%si), %eax
+ 	mov	%eax, dap_lba
+-	mov	$dap, %si	# Pointer to Disk Address Packet
++2:	mov	$dap, %si	# Pointer to Disk Address Packet
+ 	mov	boot_index, %dl
+ 	mov	$0x42, %ah	# Extended Read Sectors
+ 	int	$0x13
+-	jc	disk_read_error
++	jnc	3f		# Jump if successful
++	incb	failures
++	js	disk_read_error
++	jmp	2b		# Try again (up to 128 times)
+ 
+ 	# Increment load starting address
+-	mov	dap_off, %ax
++3:	mov	dap_off, %ax
+ 	shl	$9, %bx		# Multiply number of sectors loaded by 512
+ 	add	%bx, %ax
+ 	mov	%ax, dap_off
+@@ -234,7 +240,7 @@
+ 	# Load more data
+ 	jmp	1b
+ 
+-2:	mov	lba_ptr, %bx	# Update %bx with last entry to LBA
++4:	mov	lba_ptr, %bx	# Update %bx with last entry to LBA
+ 	ret
+ 
+ # Switch CPU descriptor state to Unreal Mode (access all 32 bits of memory)
+@@ -352,7 +358,8 @@
+ 
+ boot_index:
+ 	.byte	0		# BIOS boot drive index
+-	.zero	1
++failures:
++	.byte	0		# Load failures
+ load_addr:
+ 	.word	0		# Start of available RAM in low memory
+ lba_ptr:

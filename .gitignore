@@ -1,0 +1,7 @@
+.svn
+fastboot
+*.bin
+*.efi
+*.o
+*.out
+*.so

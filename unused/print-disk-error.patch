@@ -1,0 +1,36 @@
+Index: loader.S
+===================================================================
+--- loader.S	(revision 9)
++++ loader.S	(working copy)
+@@ -262,6 +262,22 @@
+ 
+ # Display a disk read error on the screen and reboot.
+ disk_read_error:
++	# Fill error code (in hex) in err_load message
++	mov	$err_load, %si
++	mov	%ah, %al
++	and	$0x0f, %al
++	add	$0x30, %al
++	cmp	$0x3a, %al
++	jb	1f
++	add	$7, %al
++1:	mov	%al, 47(%si)
++	shr	$4, %ah
++	add	$0x30, %ah
++	cmp	$0x3a, %ah
++	jb	2f
++	add	$7, %ah
++2:	mov	%ah, 48(%si)
++
+ 	# Print CRLF
+ 	mov	$crlf, %si
+ 	call	print
+@@ -308,7 +324,7 @@
+ crlf:
+ 	.string "\r\n"
+ err_load:
+-	.string	"Disk error: Failed to load Linux kernel (I/O error)\r\n\n"
++	.string	"Disk error: Failed to load Linux kernel (Error=xx)\r\n\n"
+ any_key:
+ 	.string	"Press any key to reboot.\r\n"
+ done:
